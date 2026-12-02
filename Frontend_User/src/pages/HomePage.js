@@ -1,54 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FiArchive, FiArrowRight, FiCheck, FiCreditCard, FiExternalLink, FiFileText, FiLayers,
-  FiMail, FiMessageCircle, FiSearch, FiSend, FiShoppingBag, FiSliders, FiSmartphone,
-  FiTruck,
+  FiArchive, FiArrowRight, FiCheck, FiCreditCard, FiExternalLink, FiFileText,
+  FiLayers, FiPackage, FiSearch, FiShoppingBag, FiSliders, FiSmartphone,
 } from 'react-icons/fi';
-import { fullUrl, getPlatformStats, getShopDirectory } from '../api';
 import { useLanguage } from '../i18n';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ThemeToggle from '../components/ThemeToggle';
+import {
+  fullUrl, getMarketplaceProducts, getPlatformStats, getShopDirectory, trackOrderStatus,
+} from '../api';
 
-const NAVY = '#011F46';
-const ORANGE = '#FB6E08';
+const SLATE = '#0F172A';
+const EMERALD = '#10B981';
 
-// Animated counter for the "500+ shops" social proof.
-function CountUp({ to, suffix = '', duration = 1400 }) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let start = null;
-    let raf;
-    const step = (ts) => {
-      if (!start) start = ts;
-      const p = Math.min((ts - start) / duration, 1);
-      setN(Math.floor(p * to));
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [to, duration]);
-  return <span>{n.toLocaleString()}{suffix}</span>;
-}
-
-function BrandMark({ size = 'w-10 h-10', light = false }) {
+function BrandMark({ light = false }) {
   return (
-    <div className="relative flex items-center gap-2">
-      <img
-        src={`${process.env.PUBLIC_URL}/logo.svg`}
-        alt="Mini Shop"
-        className={`${size} drop-shadow-lg shrink-0`}
-        onError={(e) => { e.target.style.display = 'none'; }}
-      />
+    <div className="flex items-center gap-2.5">
+      <div className="w-9 h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
+        <FiShoppingBag className="w-5 h-5" />
+      </div>
       <span className="font-extrabold text-xl tracking-tight">
-        <span style={{ color: light ? '#FFFFFF' : NAVY }}>Mini</span>
-        <span style={{ color: ORANGE }}>Shop</span>
+        <span style={{ color: light ? '#FFFFFF' : SLATE }}>Commerce</span>
+        <span style={{ color: EMERALD }}>Hub</span>
       </span>
     </div>
   );
 }
 
-// Rolling countdown to the end of the current month so demo promo never expires to zero.
 function OfferCountdown() {
   const [end] = useState(() => {
     const now = new Date();
@@ -71,11 +50,23 @@ function OfferCountdown() {
 
 export default function HomePage() {
   const { t, lang } = useLanguage();
+
+  const [liveStats, setLiveStats] = useState(null);
   const [directoryShops, setDirectoryShops] = useState([]);
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [directoryLoaded, setDirectoryLoaded] = useState(false);
   const [directoryOffline, setDirectoryOffline] = useState(false);
-  const [liveStats, setLiveStats] = useState(null);
+
+  const [marketProducts, setMarketProducts] = useState([]);
+  const [marketQuery, setMarketQuery] = useState('');
+  const [marketSort, setMarketSort] = useState('newest');
+  const [marketLoaded, setMarketLoaded] = useState(false);
+  const [marketOffline, setMarketOffline] = useState(false);
+
+  const [orderCode, setOrderCode] = useState('');
+  const [orderResult, setOrderResult] = useState(null);
+  const [orderError, setOrderError] = useState('');
+  const [trackingOrder, setTrackingOrder] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -107,149 +98,291 @@ export default function HomePage() {
     };
   }, [directoryQuery]);
 
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      getMarketplaceProducts({ q: marketQuery, sort: marketSort, limit: 8 })
+        .then((data) => {
+          if (!active) return;
+          setMarketProducts(data?.items || []);
+          setMarketOffline(false);
+          setMarketLoaded(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          setMarketOffline(true);
+          setMarketLoaded(true);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [marketQuery, marketSort]);
+
+  const handleTrackOrder = async (e) => {
+    e.preventDefault();
+    const code = orderCode.trim();
+    if (!code) return;
+    setTrackingOrder(true);
+    setOrderError('');
+    setOrderResult(null);
+    try {
+      const data = await trackOrderStatus(code);
+      setOrderResult(data);
+    } catch (err) {
+      setOrderError(err?.response?.data?.detail || 'Order not found or API offline.');
+    } finally {
+      setTrackingOrder(false);
+    }
+  };
+
   const features = [
-    { icon: <FiLayers className="w-6 h-6" />, title: t('featureMultiShop'), desc: t('featureMultiShopDesc'), color: 'bg-[#011F46] text-white' },
-    { icon: <FiSliders className="w-6 h-6" />, title: t('featureCustom'), desc: t('featureCustomDesc'), color: 'bg-[#FB6E08] text-white' },
-    { icon: <FiCreditCard className="w-6 h-6" />, title: t('featureAbapay'), desc: t('featureAbapayDesc'), color: 'bg-[#011F46] text-white' },
-    { icon: <FiFileText className="w-6 h-6" />, title: t('featureReceipts'), desc: t('featureReceiptsDesc'), color: 'bg-[#FB6E08] text-white' },
-    { icon: <FiArchive className="w-6 h-6" />, title: t('featureBackup'), desc: t('featureBackupDesc'), color: 'bg-[#011F46] text-white' },
-    { icon: <FiMail className="w-6 h-6" />, title: t('featureTelegram'), desc: t('featureTelegramDesc'), color: 'bg-[#FB6E08] text-white' },
-  ];
-
-  const stats = [
-    { to: 500, suffix: '+', label: t('statShops') },
-    { to: 10000, suffix: '+', label: t('statProducts') },
-    { to: 1000, suffix: '+', label: t('statCustomers') },
-    { to: 24, suffix: '/7', label: t('statSupport') },
-  ];
-
-  const aboutPoints = [
-    { icon: <FiCheck className="w-4 h-4" />, text: t('aboutPoint1') },
-    { icon: <FiCheck className="w-4 h-4" />, text: t('aboutPoint2') },
-    { icon: <FiCheck className="w-4 h-4" />, text: t('aboutPoint3') },
-    { icon: <FiCheck className="w-4 h-4" />, text: t('aboutPoint4') },
-  ];
-
-  const values = [
-    { icon: <FiShoppingBag className="w-6 h-6" />, title: t('value500'), desc: t('value500Desc') },
-    { icon: <FiCreditCard className="w-6 h-6" />, title: t('valueAba'), desc: t('valueAbaDesc') },
-    { icon: <FiFileText className="w-6 h-6" />, title: t('valueInv'), desc: t('valueInvDesc') },
-    { icon: <FiTruck className="w-6 h-6" />, title: t('valueDel'), desc: t('valueDelDesc') },
-  ];
-
-  const steps = [
-    { n: '01', title: t('step1Title'), desc: t('step1Desc') },
-    { n: '02', title: t('step2Title'), desc: t('step2Desc') },
-    { n: '03', title: t('step3Title'), desc: t('step3Desc') },
-  ];
-
-  const testimonials = [
-    { name: t('testi1Name'), shop: t('testi1Shop'), text: t('testi1Text') },
-    { name: t('testi2Name'), shop: t('testi2Shop'), text: t('testi2Text') },
-    { name: t('testi3Name'), shop: t('testi3Shop'), text: t('testi3Text') },
+    { icon: <FiLayers className="w-6 h-6" />, title: t('featureMultiShop'), desc: t('featureMultiShopDesc') },
+    { icon: <FiSliders className="w-6 h-6" />, title: t('featureCustom'), desc: t('featureCustomDesc') },
+    { icon: <FiCreditCard className="w-6 h-6" />, title: t('featureAbapay'), desc: t('featureAbapayDesc') },
+    { icon: <FiFileText className="w-6 h-6" />, title: t('featureReceipts'), desc: t('featureReceiptsDesc') },
+    { icon: <FiArchive className="w-6 h-6" />, title: t('featureBackup'), desc: t('featureBackupDesc') },
+    { icon: <FiPackage className="w-6 h-6" />, title: 'Unified Marketplace & Tracking', desc: 'Cross-shop catalog search and instant public order status lookup.' },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-white" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
-      {/* ===== Nav ===== */}
-      <header className="bg-white/90 backdrop-blur sticky top-0 z-40 border-b border-gray-100">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900" style={{ fontFamily: "'Inter', system-ui, sans-serif" }}>
+      {/* Header */}
+      <header className="bg-white/95 backdrop-blur sticky top-0 z-40 border-b border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2"><BrandMark /></Link>
-          <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-gray-600">
-            <a href="#directory" className="hover:text-[#FB6E08] transition">Storefronts</a>
-            <a href="#about" className="hover:text-[#FB6E08] transition">{t('about')}</a>
-            <a href="#features" className="hover:text-[#FB6E08] transition">{t('featuresLabel')}</a>
-            <a href="#pricing" className="hover:text-[#FB6E08] transition">{t('pricingLabel')}</a>
-            <a href="#steps" className="hover:text-[#FB6E08] transition">{t('howItWorks')}</a>
-            <a href="#contact" className="hover:text-[#FB6E08] transition">{t('contactFooter')}</a>
+          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
+            <a href="#marketplace" className="hover:text-emerald-600 transition">Marketplace</a>
+            <a href="#directory" className="hover:text-emerald-600 transition">Shops</a>
+            <a href="#features" className="hover:text-emerald-600 transition">{t('featuresLabel')}</a>
+            <a href="#pricing" className="hover:text-emerald-600 transition">{t('pricingLabel')}</a>
           </nav>
           <div className="flex items-center gap-3">
             <ThemeToggle />
             <LanguageSwitcher />
-            <a href="/demo" className="hidden sm:inline-flex text-sm font-semibold text-[#011F46] hover:text-[#FB6E08] transition">{t('browseDemo')}</a>
-            <Link to="/create-shop"
-                  className="inline-flex items-center gap-1.5 bg-[#FB6E08] hover:bg-[#e05f03] text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow-lg shadow-[#FB6E08]/25 transition">
+            <Link to="/demo" className="hidden sm:inline-flex text-sm font-semibold text-slate-700 hover:text-emerald-600 transition">
+              {t('browseDemo')}
+            </Link>
+            <Link
+              to="/create-shop"
+              className="inline-flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-md shadow-emerald-500/20 transition"
+            >
               {t('startYourShop')} <FiArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* ===== Hero ===== */}
-      <section className="relative overflow-hidden" style={{ backgroundColor: NAVY }}>
-        <div className="absolute inset-0 opacity-[0.07] pointer-events-none"
-             style={{ backgroundImage: 'radial-gradient(circle at 20% 30%, #FB6E08 0, transparent 40%), radial-gradient(circle at 80% 70%, #FB6E08 0, transparent 35%)' }} />
-        <div className="max-w-7xl mx-auto px-4 py-16 md:py-24 grid lg:grid-cols-2 gap-14 items-center relative">
-          <div className="text-center lg:text-left">
-            <span className="inline-flex items-center gap-2 bg-white/10 border border-white/15 rounded-full px-4 py-1.5 text-sm font-semibold text-orange-100">
-              {t('heroBadge')}
+      {/* Hero + Order Tracker */}
+      <section className="relative overflow-hidden bg-slate-900 text-white">
+        <div
+          className="absolute inset-0 opacity-20 pointer-events-none"
+          style={{ backgroundImage: 'radial-gradient(circle at 15% 25%, #10B981 0, transparent 40%), radial-gradient(circle at 85% 75%, #38BDF8 0, transparent 35%)' }}
+        />
+        <div className="max-w-7xl mx-auto px-4 py-14 md:py-20 grid lg:grid-cols-12 gap-12 items-center relative">
+          <div className="lg:col-span-7 text-center lg:text-left">
+            <span className="inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-400/30 rounded-full px-4 py-1.5 text-xs font-semibold text-emerald-300 uppercase tracking-wider">
+              Multi-Vendor Marketplace & Storefront Suite
             </span>
-            <h1 className="mt-6 text-4xl md:text-6xl font-extrabold leading-[1.1] text-white">
-              {t('heroTitleMain')} <br className="hidden md:block" />
-              <span style={{ color: ORANGE }}>{t('heroTitleMain2')}</span>
+            <h1 className="mt-5 text-4xl md:text-5xl font-extrabold leading-tight">
+              Launch storefronts, search every catalog, and track orders in one place.
             </h1>
-            <p className="mt-5 max-w-xl mx-auto lg:mx-0 text-lg text-blue-100 leading-relaxed">
-              {t('heroDesc')}
+            <p className="mt-4 max-w-2xl mx-auto lg:mx-0 text-base md:text-lg text-slate-300 leading-relaxed">
+              A multi-tenant commerce hub where independent shops run custom storefronts, accept KHQR payments, generate bilingual invoices, and share one unified product marketplace.
             </p>
-            <div className="mt-8 flex flex-wrap justify-center lg:justify-start gap-3">
-              <a href="/demo"
-                 className="inline-flex items-center gap-2 bg-white text-[#011F46] px-7 py-3.5 rounded-xl font-bold hover:bg-orange-50 shadow-xl transition">
-                <FiSmartphone className="w-5 h-5" /> {t('browseDemo2')}
+
+            <div className="mt-7 flex flex-wrap justify-center lg:justify-start gap-3">
+              <a
+                href="#marketplace"
+                className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-emerald-500/25 transition"
+              >
+                Explore Marketplace <FiArrowRight className="w-4 h-4" />
               </a>
-              <Link to="/create-shop"
-                    className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-bold text-white shadow-xl transition hover:brightness-110"
-                    style={{ backgroundColor: ORANGE }}>
-                {t('startMyShop')} <FiArrowRight className="w-5 h-5" />
+              <Link
+                to="/demo"
+                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/15 text-white px-6 py-3 rounded-xl font-semibold transition"
+              >
+                <FiSmartphone className="w-4 h-4" /> Open Demo Store
               </Link>
             </div>
-            <p className="mt-5 text-sm text-blue-200">
-              {t('needHelp')} <a className="font-semibold underline hover:text-white" href="https://t.me/your_telegram" target="_blank" rel="noreferrer">@your_telegram</a>
-            </p>
+
+            {/* Order Status Lookup */}
+            <div className="mt-8 bg-slate-800/80 border border-slate-700 rounded-2xl p-4 max-w-xl mx-auto lg:mx-0 text-left">
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-300 mb-2">Quick Order Status Tracker</p>
+              <form onSubmit={handleTrackOrder} className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={orderCode}
+                  onChange={(e) => setOrderCode(e.target.value)}
+                  placeholder="Enter order number (e.g. ORD-1-...)"
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white placeholder-slate-400 focus:border-emerald-400"
+                />
+                <button
+                  type="submit"
+                  disabled={trackingOrder}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold transition disabled:opacity-60"
+                >
+                  {trackingOrder ? 'Checking...' : 'Track'}
+                </button>
+              </form>
+              {orderError && <p className="mt-2 text-xs text-rose-300">{orderError}</p>}
+              {orderResult && (
+                <div className="mt-3 p-3 rounded-xl bg-slate-900/90 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="font-bold text-white">{orderResult.order_number}</span>
+                    <span className="text-slate-400"> · {orderResult.shop_name}</span>
+                    <div className="text-slate-300 mt-0.5">
+                      Order: <span className="text-emerald-300 font-semibold">{orderResult.order_status}</span> · Payment:{' '}
+                      <span className="text-emerald-300 font-semibold">{orderResult.payment_status}</span>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-bold text-white">{orderResult.total} {orderResult.currency}</span>
+                    {orderResult.shop_username && (
+                      <div>
+                        <Link to={`/${orderResult.shop_username}`} className="text-emerald-400 hover:underline">
+                          Visit @{orderResult.shop_username}
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Phone frame: live demo shop */}
-          <div className="flex justify-center">
-            <div className="phone-frame shadow-2xl" style={{ width: 300, height: 620 }}>
-              <iframe src={`${window.location.origin}/demo`} title="Mini Shop demo" className="w-full h-full rounded-[38px] bg-white" />
+          {/* Live Demo Phone Preview */}
+          <div className="lg:col-span-5 flex justify-center">
+            <div className="phone-frame shadow-2xl" style={{ width: 295, height: 600 }}>
+              <iframe src={`${window.location.origin}/demo`} title="CommerceHub demo" className="w-full h-full rounded-[38px] bg-white" />
             </div>
           </div>
         </div>
 
-        {/* Stats bar */}
-        <div className="border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-2 md:grid-cols-4 gap-6">
-            {stats.map((s) => (
-              <div key={s.label} className="text-center">
-                <p className="text-3xl md:text-4xl font-extrabold" style={{ color: ORANGE }}><CountUp to={s.to} suffix={s.suffix} /></p>
-                <p className="mt-1 text-sm text-blue-100">{s.label}</p>
-              </div>
-            ))}
-          </div>
-          {liveStats && (
-            <div className="pb-6 text-center text-xs text-blue-200">
-              Live API snapshot: {liveStats.active_shops} active storefronts · {liveStats.products} listed products · {liveStats.orders} total orders
+        {/* Live Platform Metrics */}
+        <div className="border-t border-slate-800 bg-slate-950/40">
+          <div className="max-w-7xl mx-auto px-4 py-6 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+            <div>
+              <p className="text-2xl md:text-3xl font-extrabold text-emerald-400">{liveStats ? liveStats.active_shops : '1+'}</p>
+              <p className="text-xs text-slate-400 mt-1">Active Storefronts</p>
             </div>
-          )}
+            <div>
+              <p className="text-2xl md:text-3xl font-extrabold text-emerald-400">{liveStats ? liveStats.products : '20+'}</p>
+              <p className="text-xs text-slate-400 mt-1">Listed Products</p>
+            </div>
+            <div>
+              <p className="text-2xl md:text-3xl font-extrabold text-emerald-400">{liveStats ? liveStats.categories : '5+'}</p>
+              <p className="text-xs text-slate-400 mt-1">Categories</p>
+            </div>
+            <div>
+              <p className="text-2xl md:text-3xl font-extrabold text-emerald-400">{liveStats ? liveStats.orders : '24/7'}</p>
+              <p className="text-xs text-slate-400 mt-1">{liveStats ? 'Processed Orders' : 'Platform Ready'}</p>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* ===== Live Storefronts Directory ===== */}
-      <section id="directory" className="py-16 border-b border-gray-100" style={{ backgroundColor: '#F6F8FB' }}>
+      {/* Cross-Store Marketplace Feed */}
+      <section id="marketplace" className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <span className="text-sm font-bold uppercase tracking-widest" style={{ color: ORANGE }}>Storefront Directory</span>
-              <h2 className="mt-2 text-2xl md:text-3xl font-extrabold text-[#011F46]">Explore Active Shops</h2>
-              <p className="mt-1 text-sm text-gray-500">Search and jump straight into any live multi-tenant storefront.</p>
+              <span className="text-xs font-bold uppercase tracking-widest text-emerald-600">Unified Catalog</span>
+              <h2 className="mt-1.5 text-2xl md:text-3xl font-extrabold text-slate-900">Marketplace Products</h2>
+              <p className="mt-1 text-sm text-slate-500">Search and compare active products across every storefront.</p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
+              <div className="relative flex-1 md:w-72">
+                <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={marketQuery}
+                  onChange={(e) => setMarketQuery(e.target.value)}
+                  placeholder="Search products across shops..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 focus:bg-white focus:border-emerald-500"
+                />
+              </div>
+              <select
+                value={marketSort}
+                onChange={(e) => setMarketSort(e.target.value)}
+                className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 focus:border-emerald-500"
+              >
+                <option value="newest">Newest</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {marketProducts.map((item) => {
+              const displayPrice = item.sale_price !== null && item.sale_price !== undefined ? item.sale_price : item.price;
+              const thumb = Array.isArray(item.images) && item.images.length > 0 ? fullUrl(item.images[0]) : '';
+              return (
+                <Link
+                  key={item.id}
+                  to={`/${item.shop_username}/product/${item.id}`}
+                  className="group bg-slate-50 rounded-2xl border border-slate-200/80 overflow-hidden hover:border-emerald-500/50 hover:shadow-lg transition flex flex-col"
+                >
+                  <div className="aspect-[4/3] bg-slate-200 overflow-hidden">
+                    {thumb ? (
+                      <img src={thumb} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-slate-400">
+                        <FiPackage className="w-8 h-8" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-4 flex-1 flex flex-col justify-between">
+                    <div>
+                      <p className="text-[11px] font-semibold text-emerald-600">@{item.shop_username}</p>
+                      <h3 className="mt-0.5 font-bold text-slate-900 group-hover:text-emerald-600 transition line-clamp-1">{item.name}</h3>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-extrabold text-slate-900">{displayPrice} {item.currency}</span>
+                        {item.sale_price !== null && item.sale_price !== undefined && item.sale_price < item.price && (
+                          <span className="text-xs text-slate-400 line-through">{item.price}</span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-slate-500">Stock: {item.quantity}</span>
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
+
+            {marketLoaded && marketProducts.length === 0 && (
+              <div className="col-span-full bg-slate-50 rounded-2xl p-8 border border-dashed border-slate-300 text-center">
+                <p className="text-sm text-slate-600">
+                  {marketOffline
+                    ? 'Start Backend_API on port 8000 to browse live marketplace products.'
+                    : 'No products matched your search.'}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Storefront Directory */}
+      <section id="directory" className="py-16 bg-slate-50 border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-widest text-emerald-600">Storefront Directory</span>
+              <h2 className="mt-1.5 text-2xl md:text-3xl font-extrabold text-slate-900">Active Shops</h2>
+              <p className="mt-1 text-sm text-slate-500">Open any merchant storefront directly by name or handle.</p>
             </div>
             <div className="relative w-full md:w-80">
-              <FiSearch className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={directoryQuery}
                 onChange={(e) => setDirectoryQuery(e.target.value)}
-                placeholder="Search shops by name or @handle..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#FB6E08]/40 focus:border-[#FB6E08]"
+                placeholder="Filter shops by name or @handle..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 focus:border-emerald-500"
               />
             </div>
           </div>
@@ -259,47 +392,39 @@ export default function HomePage() {
               <Link
                 key={shop.id}
                 to={`/${shop.username}`}
-                className="group bg-white rounded-2xl p-5 border border-gray-100 hover:border-[#FB6E08]/50 hover:shadow-lg transition flex flex-col justify-between"
+                className="group bg-white rounded-2xl p-5 border border-slate-200 hover:border-emerald-500/60 hover:shadow-lg transition flex flex-col justify-between"
               >
                 <div className="flex items-start gap-3.5">
                   {shop.logo ? (
-                    <img
-                      src={fullUrl(shop.logo)}
-                      alt={shop.shop_name}
-                      className="w-12 h-12 rounded-xl object-cover border border-gray-100 shrink-0"
-                    />
+                    <img src={fullUrl(shop.logo)} alt={shop.shop_name} className="w-12 h-12 rounded-xl object-cover border border-slate-100 shrink-0" />
                   ) : (
-                    <div className="w-12 h-12 rounded-xl bg-[#011F46] text-white font-bold flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-xl bg-slate-900 text-white font-bold flex items-center justify-center shrink-0">
                       {(shop.shop_name || shop.username || 'S')[0].toUpperCase()}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <h3 className="font-bold text-[#011F46] group-hover:text-[#FB6E08] transition truncate">{shop.shop_name}</h3>
-                    <p className="text-xs text-gray-400">@{shop.username} · {shop.currency}</p>
-                    {shop.bio && <p className="mt-1.5 text-sm text-gray-600 line-clamp-2">{shop.bio}</p>}
+                    <h3 className="font-bold text-slate-900 group-hover:text-emerald-600 transition truncate">{shop.shop_name}</h3>
+                    <p className="text-xs text-slate-400">@{shop.username} · {shop.currency}</p>
+                    {shop.bio && <p className="mt-1.5 text-sm text-slate-600 line-clamp-2">{shop.bio}</p>}
                   </div>
                 </div>
-                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                   <span>{shop.product_count} products · {shop.category_count} categories</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#FB6E08]">
-                    Visit store <FiExternalLink className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-600">
+                    Open <FiExternalLink className="w-3.5 h-3.5" />
                   </span>
                 </div>
               </Link>
             ))}
 
             {directoryLoaded && directoryShops.length === 0 && (
-              <div className="col-span-full bg-white rounded-2xl p-8 border border-dashed border-gray-200 text-center">
-                <p className="text-sm text-gray-600">
+              <div className="col-span-full bg-white rounded-2xl p-8 border border-dashed border-slate-300 text-center">
+                <p className="text-sm text-slate-600">
                   {directoryOffline
-                    ? 'Start Backend_API on port 8000 to load live storefronts, or preview the demo shop route.'
-                    : 'No storefronts matched your search.'}
+                    ? 'Start Backend_API on port 8000 to load live storefronts, or preview /demo.'
+                    : 'No storefronts matched your filter.'}
                 </p>
-                <Link
-                  to="/demo"
-                  className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white"
-                  style={{ backgroundColor: NAVY }}
-                >
+                <Link to="/demo" className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-slate-900">
                   Open /demo storefront <FiArrowRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -308,110 +433,36 @@ export default function HomePage() {
         </div>
       </section>
 
-
-      {/* ===== About Mini Shop Cambodia ===== */}
-      <section id="about" className="bg-white py-20">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="grid lg:grid-cols-2 gap-14 items-center">
-            <div>
-              <span className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest" style={{ color: ORANGE }}>
-                {t('aboutLabel')}
-              </span>
-              <h2 className="mt-3 text-3xl md:text-4xl font-extrabold text-[#011F46] leading-tight">
-                {t('aboutTitle')}
-              </h2>
-              <p className="mt-5 text-gray-600 leading-relaxed">
-                {t('aboutP1')}
-              </p>
-              <p className="mt-4 text-gray-600 leading-relaxed">
-                {t('aboutP2')}
-              </p>
-              <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {aboutPoints.map((it) => (
-                  <div key={it.text} className="flex items-start gap-3 bg-slate-50 rounded-xl px-4 py-3">
-                    <span className="mt-0.5 w-6 h-6 rounded-full bg-[#FB6E08] text-white flex items-center justify-center shrink-0">{it.icon}</span>
-                    <span className="text-sm font-medium text-gray-700">{it.text}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link to="/create-shop" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-bold text-white transition hover:brightness-110"
-                      style={{ backgroundColor: NAVY }}>
-                  {t('startMyShop')} <FiArrowRight className="w-4 h-4" />
-                </Link>
-                <a href="https://t.me/your_telegram" target="_blank" rel="noreferrer"
-                   className="inline-flex items-center gap-2 border-2 border-[#FB6E08] text-[#FB6E08] px-6 py-3 rounded-xl font-bold hover:bg-[#FB6E08] hover:text-white transition">
-                  <FiMessageCircle className="w-4 h-4" /> {t('talkToUs')}
-                </a>
-              </div>
-            </div>
-
-            {/* Value cards */}
-            <div className="grid grid-cols-2 gap-4">
-              {values.map((c) => (
-                <div key={c.title} className="rounded-2xl p-6 border transition hover:shadow-xl hover:-translate-y-1"
-                     style={{ backgroundColor: '#011F46', borderColor: '#011F46' }}>
-                  <div className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center text-white mb-4">{c.icon}</div>
-                  <h3 className="font-bold text-white">{c.title}</h3>
-                  <p className="text-sm text-blue-100 mt-1">{c.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== Features ===== */}
-      <section id="features" className="py-20" style={{ backgroundColor: '#F6F8FB' }}>
+      {/* Capabilities */}
+      <section id="features" className="py-16 bg-white">
         <div className="max-w-7xl mx-auto px-4">
           <div className="max-w-2xl mx-auto text-center">
-            <span className="text-sm font-bold uppercase tracking-widest" style={{ color: ORANGE }}>{t('featuresLabel')}</span>
-            <h2 className="mt-3 text-3xl md:text-4xl font-extrabold text-[#011F46]">{t('featuresTitle')}</h2>
+            <span className="text-xs font-bold uppercase tracking-widest text-emerald-600">{t('featuresLabel')}</span>
+            <h2 className="mt-2 text-2xl md:text-3xl font-extrabold text-slate-900">Built for Multi-Tenant Commerce</h2>
           </div>
-          <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {features.map((f) => (
-              <div key={f.title} className="group bg-white rounded-2xl p-6 border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition">
-                <div className={`w-12 h-12 rounded-xl ${f.color} flex items-center justify-center mb-4`}>{f.icon}</div>
-                <h3 className="font-bold text-[#011F46]">{f.title}</h3>
-                <p className="text-sm text-gray-500 mt-1">{f.desc}</p>
+              <div key={f.title} className="bg-slate-50 rounded-2xl p-6 border border-slate-200/70 hover:shadow-md transition">
+                <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center mb-4">{f.icon}</div>
+                <h3 className="font-bold text-slate-900">{f.title}</h3>
+                <p className="text-sm text-slate-600 mt-1">{f.desc}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-
-      {/* ===== How it works ===== */}
-      <section id="steps" className="bg-white py-20">
+      {/* Plans */}
+      <section id="pricing" className="py-16 bg-slate-900 text-white">
         <div className="max-w-7xl mx-auto px-4">
           <div className="max-w-2xl mx-auto text-center">
-            <span className="text-sm font-bold uppercase tracking-widest" style={{ color: ORANGE }}>{t('howItWorks')}</span>
-            <h2 className="mt-3 text-3xl md:text-4xl font-extrabold text-[#011F46]">{t('stepsTitle')}</h2>
+            <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">{t('pricingLabel')}</span>
+            <h2 className="mt-2 text-2xl md:text-3xl font-extrabold">{t('pricingTitle')}</h2>
+            <p className="mt-2 text-slate-300 text-sm">{t('pricingSubtitle')}</p>
           </div>
-          <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {steps.map((s) => (
-              <div key={s.n} className="relative rounded-2xl p-7 border-2 border-gray-100 hover:border-[#FB6E08] transition">
-                <span className="absolute -top-5 left-6 w-11 h-11 rounded-xl flex items-center justify-center text-white font-extrabold shadow-lg"
-                      style={{ backgroundColor: ORANGE }}>{s.n}</span>
-                <h3 className="mt-4 text-lg font-bold text-[#011F46]">{s.title}</h3>
-                <p className="mt-2 text-sm text-gray-500 leading-relaxed">{s.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ===== Pricing ===== */}
-      <section id="pricing" className="py-20" style={{ backgroundColor: NAVY }}>
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="max-w-2xl mx-auto text-center">
-            <span className="text-sm font-bold uppercase tracking-widest" style={{ color: ORANGE }}>{t('pricingLabel')}</span>
-            <h2 className="mt-3 text-3xl md:text-4xl font-extrabold text-white">{t('pricingTitle')}</h2>
-            <p className="mt-3 text-blue-200">{t('pricingSubtitle')}</p>
-          </div>
-          <div className="mt-8 max-w-xl mx-auto rounded-xl px-4 py-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-bold bg-white/10 border border-white/15 text-orange-100">
-            <span>🔥 {t('free7Days')} · {t('free7DaysDesc')}</span>
-            <span className="text-orange-300">{t('offerEndsIn')}: <OfferCountdown /></span>
+          <div className="mt-6 max-w-lg mx-auto rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-semibold bg-slate-800 border border-slate-700 text-emerald-300">
+            <span>{t('free7Days')} · {t('free7DaysDesc')}</span>
+            <span>{t('offerEndsIn')}: <OfferCountdown /></span>
           </div>
           <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
             {[
@@ -419,145 +470,63 @@ export default function HomePage() {
               { name: t('planGrowth'), price: t('planGrowthPrice'), period: t('planGrowthPeriod'), feat: t('planGrowthFeat'), highlight: false },
               { name: t('planPremium'), price: t('planPremiumPrice'), period: t('planPremiumPeriod'), feat: t('planPremiumFeat'), highlight: true, tag: t('popularTag') },
             ].map((p) => (
-              <div key={p.name} className={`relative rounded-2xl p-7 flex flex-col ${p.highlight ? 'bg-[#FB6E08] text-white shadow-2xl ring-4 ring-[#FB6E08]/30 scale-105' : 'bg-white text-[#011F46] border border-white/10'}`}>
+              <div
+                key={p.name}
+                className={`relative rounded-2xl p-7 flex flex-col ${p.highlight ? 'bg-emerald-500 text-white shadow-2xl ring-4 ring-emerald-400/25' : 'bg-slate-800 text-white border border-slate-700'}`}
+              >
                 {p.tag && (
-                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-white text-[#FB6E08] text-xs font-extrabold px-3 py-1 rounded-full shadow">{p.tag}</span>
+                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-white text-emerald-700 text-xs font-extrabold px-3 py-1 rounded-full shadow">
+                    {p.tag}
+                  </span>
                 )}
-                <h3 className={`font-bold text-lg ${p.highlight ? 'text-white' : 'text-[#FB6E08]'}`}>{p.name}</h3>
+                <h3 className={`font-bold text-lg ${p.highlight ? 'text-white' : 'text-emerald-400'}`}>{p.name}</h3>
                 <div className="mt-3 flex items-end gap-1">
                   <span className="text-4xl font-extrabold">{p.price}</span>
-                  <span className={`text-sm pb-1 ${p.highlight ? 'text-white/80' : 'text-gray-400'}`}>{p.period}</span>
+                  <span className={`text-sm pb-1 ${p.highlight ? 'text-emerald-50' : 'text-slate-400'}`}>{p.period}</span>
                 </div>
-                {p.free && (
-                  <div className="mt-2 rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="inline-block bg-emerald-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">{t('free7Days')}</span>
-                    <span className="text-sm font-bold text-emerald-600">{t('planStarterFree')} {t('for7Days')}</span>
-                    <span className="text-xs text-gray-400 line-through font-semibold">{t('planStarterWas')}</span>
-                  </div>
-                )}
                 <ul className="mt-6 space-y-2.5 text-sm flex-1">
                   {p.feat.map((f) => (
                     <li key={f} className="flex items-center gap-2">
-                      <FiCheck className={`w-4 h-4 shrink-0 ${p.highlight ? 'text-white' : 'text-[#FB6E08]'}`} /> {f}
+                      <FiCheck className={`w-4 h-4 shrink-0 ${p.highlight ? 'text-white' : 'text-emerald-400'}`} /> {f}
                     </li>
                   ))}
                 </ul>
-                <div className={`mt-4 pt-3 border-t text-xs font-bold uppercase tracking-wide ${p.highlight ? 'border-white/30 text-white/90' : 'border-gray-200 text-gray-400'}`}>
-                  {t('everythingIncluded')}
-                </div>
-                <ul className="mt-2 space-y-1.5 text-sm flex-1">
-                  {t('planIncludes').map((f) => (
-                    <li key={f} className="flex items-center gap-2">
-                      <FiCheck className={`w-4 h-4 shrink-0 ${p.highlight ? 'text-white' : 'text-[#FB6E08]'}`} /> {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link to="/create-shop"
-                      className={`mt-6 block text-center py-3 rounded-xl font-bold transition ${p.highlight ? 'bg-white text-[#FB6E08] hover:bg-orange-50' : 'text-white hover:brightness-110'}`}
-                      style={p.highlight ? {} : p.free ? { backgroundColor: '#10B981' } : { backgroundColor: NAVY }}>
+                <Link
+                  to="/create-shop"
+                  className={`mt-6 block text-center py-3 rounded-xl font-bold transition ${p.highlight ? 'bg-white text-emerald-700 hover:bg-emerald-50' : 'bg-emerald-500 text-white hover:bg-emerald-600'}`}
+                >
                   {p.free ? t('openShopFree') : t('openShop')} <FiArrowRight className="inline w-4 h-4" />
                 </Link>
               </div>
             ))}
           </div>
-          <p className="mt-8 max-w-3xl mx-auto text-center text-sm text-blue-200">
-            <strong>{t('upgradeNote')}</strong>
-          </p>
         </div>
       </section>
 
-
-      {/* ===== Testimonials ===== */}
-      <section className="bg-white py-20">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="max-w-2xl mx-auto text-center">
-            <span className="text-sm font-bold uppercase tracking-widest" style={{ color: ORANGE }}>{t('testiLabel')}</span>
-            <h2 className="mt-3 text-3xl md:text-4xl font-extrabold text-[#011F46]">{t('testiTitle')}</h2>
-          </div>
-          <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {testimonials.map((tm) => (
-              <div key={tm.name} className="rounded-2xl p-6 bg-[#F6F8FB] border border-gray-100 hover:shadow-xl transition">
-                <div className="flex text-[#FB6E08] text-lg mb-4">★★★★★</div>
-                <p className="text-sm text-gray-600 leading-relaxed">"{tm.text}"</p>
-                <div className="mt-5 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#011F46] text-white flex items-center justify-center font-bold">{tm.name[0]}</div>
-                  <div>
-                    <p className="text-sm font-bold text-[#011F46]">{tm.name}</p>
-                    <p className="text-xs text-gray-400">{tm.shop}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ===== CTA ===== */}
-      <section id="contact" className="py-20 relative overflow-hidden" style={{ backgroundColor: ORANGE }}>
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <h2 className="text-3xl md:text-4xl font-extrabold text-white">{t('ctaTitle')}</h2>
-          <p className="mt-3 text-orange-50 text-lg">{t('ctaDesc')}</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/create-shop" className="inline-flex items-center gap-2 bg-white text-[#FB6E08] px-8 py-3.5 rounded-xl font-bold shadow-xl hover:bg-orange-50 transition">
-              {t('startFree')} <FiArrowRight className="w-5 h-5" />
-            </Link>
-            <a href="https://t.me/your_telegram" target="_blank" rel="noreferrer"
-               className="inline-flex items-center gap-2 border-2 border-white text-white px-8 py-3.5 rounded-xl font-bold hover:bg-white hover:text-[#FB6E08] transition">
-              <FiSend className="w-5 h-5" /> @your_telegram
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== Footer ===== */}
-      <footer className="text-gray-300" style={{ backgroundColor: NAVY }}>
-        <div className="max-w-7xl mx-auto px-4 py-12 grid grid-cols-1 md:grid-cols-3 gap-8">
+      {/* Footer */}
+      <footer className="bg-slate-950 text-slate-300 border-t border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div>
             <BrandMark light />
-            <p className="mt-4 text-sm text-blue-100 leading-relaxed">
-              {t('footerAbout')}
+            <p className="mt-3 text-xs text-slate-400 max-w-md">
+              Multi-tenant e-commerce & marketplace platform with FastAPI, React, Flutter, and Telegram integrations.
             </p>
           </div>
-          <div>
-            <h4 className="text-white font-semibold mb-3">{t('quickLinks')}</h4>
-            <ul className="space-y-2 text-sm">
-              <li><a href="#about" className="hover:text-[#FB6E08] transition">{t('aboutMiniShop')}</a></li>
-              <li><a href="#features" className="hover:text-[#FB6E08] transition">{t('featuresLabel')}</a></li>
-              <li><a href="#pricing" className="hover:text-[#FB6E08] transition">{t('pricingLabel')}</a></li>
-              <li><Link to="/create-shop" className="hover:text-[#FB6E08] transition">{t('startYourShop')}</Link></li>
-              <li><Link to="/demo" className="hover:text-[#FB6E08] transition">{t('browseDemo2')}</Link></li>
-            </ul>
-          </div>
-          <div>
-            <h4 className="text-white font-semibold mb-3">{t('contactFooter')}</h4>
-            <ul className="space-y-2 text-sm">
-              <li>📱 Telegram: <a className="font-semibold hover:text-[#FB6E08] transition" href="https://t.me/your_telegram" target="_blank" rel="noreferrer">@your_telegram</a></li>
-              <li>🏪 {t('contactShops')}</li>
-              <li>🕒 {t('contactSupport')}</li>
-            </ul>
-            <div className="mt-4">
-              <LanguageSwitcher dark />
-            </div>
+          <div className="flex flex-wrap items-center gap-5 text-sm">
+            <a href="#marketplace" className="hover:text-emerald-400 transition">Marketplace</a>
+            <a href="#directory" className="hover:text-emerald-400 transition">Shops</a>
+            <Link to="/create-shop" className="hover:text-emerald-400 transition">{t('startYourShop')}</Link>
+            <Link to="/demo" className="hover:text-emerald-400 transition">Demo Store</Link>
+            <LanguageSwitcher dark />
           </div>
         </div>
-        <div className="border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-blue-200">
-            <span>{t('poweredText')} · {lang === 'kh' ? 'ខ្មែរ' : 'English'}</span>
-            <span>{t('copyright').replace('{year}', new Date().getFullYear())}</span>
+        <div className="border-t border-slate-900">
+          <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <span>CommerceHub · {lang === 'kh' ? 'ខ្មែរ' : 'English'}</span>
+            <span>{new Date().getFullYear()} Portfolio Showcase</span>
           </div>
         </div>
       </footer>
-
-      {/* Floating Telegram channel button — home page only */}
-      <a
-        href="https://t.me/your_telegram"
-        target="_blank"
-        rel="noreferrer"
-        className="fixed bottom-20 md:bottom-6 right-4 z-[60] inline-flex items-center gap-2 bg-[#229ED9] hover:bg-[#1d8cc1] text-white font-bold text-xs md:text-sm px-4 py-3 rounded-full shadow-2xl transition"
-      >
-        <FiSend className="w-4 h-4" /> {t('joinTelegram')}
-      </a>
     </div>
   );
 }
-

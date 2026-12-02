@@ -230,6 +230,27 @@ def customer_order_history(data: schemas.CustomerHistoryRequest, db: Session = D
     }
 
 
+@router.get("/public/status")
+def track_order_status(order_number: str = Query(..., min_length=2), db: Session = Depends(get_db)):
+    """Public non-PII order status lookup for homepage order tracker."""
+    code = order_number.strip()
+    order = db.query(models.Order).filter(models.Order.order_number == code).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    shop = db.query(models.Shop).filter(models.Shop.id == order.shop_id).first()
+    return {
+        "order_number": order.order_number,
+        "order_status": order.order_status,
+        "payment_status": order.payment_status,
+        "total": order.total,
+        "currency": order.currency,
+        "created_at": models._iso(order.created_at),
+        "paid_at": models._iso(order.paid_at),
+        "shop_username": shop.username if shop else "",
+        "shop_name": (shop.shop_name or shop.username) if shop else "",
+    }
+
+
 @router.get("/public/track")
 def track_order(order_number: str = Query(...), db: Session = Depends(get_db)):
     order = db.query(models.Order).filter(models.Order.order_number == order_number).first()

@@ -194,6 +194,9 @@ body {
   transition: all 0.2s;
 }
 .btn-outline-primary:hover {
+  background-color: var(--primary);
+  color: #fff;
+}
 
 /* iPhone mockup (homepage) */
 .phone-frame {
@@ -243,10 +246,6 @@ body {
 }
 @media (max-width: 360px) {
   .phone-frame { width: 250px; height: 520px; }
-}
-
-  background-color: var(--primary);
-  color: #fff;
 }
 
 .slick-dots li button:before { color: var(--primary) !important; }

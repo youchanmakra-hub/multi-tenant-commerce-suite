@@ -40,7 +40,11 @@ export const fullUrl = (path) => {
 // Public endpoints
 export const getShopDirectory = (params = {}) =>
   api.get('/api/shops/directory', { params }).then((r) => r.data);
+export const getMarketplaceProducts = (params = {}) =>
+  api.get('/api/products/marketplace', { params }).then((r) => r.data);
 export const getPlatformStats = () => api.get('/api/platform/stats').then((r) => r.data);
+export const trackOrderStatus = (orderNumber) =>
+  api.get('/api/orders/public/status', { params: { order_number: orderNumber } }).then((r) => r.data);
 export const getShop = (username) => api.get(`/api/shops/${username}`).then((r) => r.data);
 export const getProducts = (shopId, params = {}) =>
   api.get('/api/products/public', { params: { shop_id: shopId, ...params } }).then((r) => r.data);

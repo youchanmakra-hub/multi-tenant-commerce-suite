@@ -38,6 +38,49 @@ def list_public_products(shop_id: int = Query(...), category_id: int = None,
     return [p.to_dict() for p in products]
 
 
+@router.get("/marketplace")
+def list_marketplace_products(
+    q: str = Query("", max_length=80),
+    sort: str = Query("newest"),
+    limit: int = Query(12, ge=1, le=48),
+    db: Session = Depends(get_db),
+):
+    """Public: browse and search active products across all active storefronts."""
+    active_shops = {
+        s.id: s
+        for s in db.query(models.Shop).filter(models.Shop.status == "active").all()
+        if not s.is_expired()
+    }
+    if not active_shops:
+        return {"items": [], "count": 0}
+
+    query = db.query(models.Product).filter(
+        models.Product.status == "active",
+        models.Product.shop_id.in_(list(active_shops.keys())),
+    )
+    term = q.strip()
+    if term:
+        query = query.filter(models.Product.name.ilike(f"%{term}%"))
+
+    products = query.all()
+    if sort == "price_asc":
+        products.sort(key=lambda p: (p.sale_price if p.sale_price is not None else p.price))
+    elif sort == "price_desc":
+        products.sort(key=lambda p: (p.sale_price if p.sale_price is not None else p.price), reverse=True)
+    else:
+        products.sort(key=lambda p: p.created_at, reverse=True)
+
+    items = []
+    for p in products[:limit]:
+        shop = active_shops.get(p.shop_id)
+        d = p.to_dict()
+        d["shop_username"] = shop.username if shop else ""
+        d["shop_name"] = (shop.shop_name or shop.username) if shop else ""
+        d["currency"] = (shop.currency or "USD") if shop else "USD"
+        items.append(d)
+    return {"items": items, "count": len(items)}
+
+
 @router.get("/{product_id}/public")
 def get_public_product(product_id: int, db: Session = Depends(get_db)):
     product = db.query(models.Product).filter(models.Product.id == product_id,

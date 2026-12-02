@@ -178,9 +178,12 @@ async def ratelimit_handler(request: Request, exc: RateLimitExceeded):
 
 @app.get("/")
 def root():
-    # The docs link has been removed from the response
-    return {"app": "Mini Shop Platform API", "version": "1.0.0",
-            "contact_telegram": "@your_telegram"}
+    return {
+        "app": "CommerceHub Multi-Tenant API",
+        "version": "1.2.0",
+        "docs": "/docs" if config.ENABLE_DOCS else None,
+        "health": "/api/health",
+    }
 
 
 @app.get("/api/health")

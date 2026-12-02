@@ -23,10 +23,11 @@ What I focused on learning and building here:
 
 ### Customizations Added in This Repository
 
-- Public Storefront Directory API (`GET /api/shops/directory`) with search filtering and privacy-safe fields, plus `GET /api/platform/stats` for live platform counts.
-- Configurable OpenAPI/Swagger documentation via `ENABLE_DOCS=true` in `Backend_API/.env.example` and `config.py`.
-- Live Storefront Directory UI (`#directory`) with instant search and a rolling end-of-month promo countdown on the `Frontend_User` homepage.
-- Automated backend smoke/integration tests in `Backend_API/tests/test_platform_api.py` using an isolated temporary SQLite database.
+- Redesigned `Frontend_User` into CommerceHub with a slate/emerald theme, a Quick Order Status Tracker in the hero, a cross-store Marketplace Products feed (`#marketplace`) with search and price sorting, and an Active Shops directory (`#directory`).
+- Added cross-store product search (`GET /api/products/marketplace`), non-PII public order tracking (`GET /api/orders/public/status`), public storefront directory (`GET /api/shops/directory`), and live platform metrics (`GET /api/platform/stats`) in `Backend_API`.
+- Added `ENABLE_DOCS=true` in `Backend_API/.env.example` and `config.py` so Swagger docs (`/docs`) are available locally and toggleable for production.
+- Fixed a broken CSS hover block in `Frontend_User/src/index.css` and replaced the expired hardcoded promo timer with a rolling end-of-month countdown.
+- Added a unified `start_dev.py` launcher (`python start_dev.py` or `python start_dev.py --all`) and automated backend unit tests in `Backend_API/tests/test_platform_api.py`.
 
 ---
 

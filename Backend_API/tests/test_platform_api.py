@@ -17,6 +17,8 @@ if _BACKEND_ROOT not in sys.path:
 
 from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
+import models  # noqa: E402
+from database import SessionLocal  # noqa: E402
 
 
 class PlatformApiTests(unittest.TestCase):
@@ -66,6 +68,55 @@ class PlatformApiTests(unittest.TestCase):
         res = self.client.get("/api/shops/demo")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["username"], "demo")
+
+    def test_marketplace_products_search_and_sort(self):
+        res = self.client.get("/api/products/marketplace", params={"sort": "price_asc", "limit": 10})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertGreaterEqual(body["count"], 1)
+        items = body["items"]
+        self.assertTrue(all("shop_username" in item and "currency" in item for item in items))
+        prices = [item["sale_price"] if item["sale_price"] is not None else item["price"] for item in items]
+        self.assertEqual(prices, sorted(prices))
+
+        missing = self.client.get("/api/products/marketplace", params={"q": "zzznonexistent999"})
+        self.assertEqual(missing.status_code, 200)
+        self.assertEqual(missing.json()["count"], 0)
+
+    def test_public_order_status_excludes_pii(self):
+        not_found = self.client.get("/api/orders/public/status", params={"order_number": "ORD-MISSING-000"})
+        self.assertEqual(not_found.status_code, 404)
+
+        db = SessionLocal()
+        try:
+            demo = db.query(models.Shop).filter(models.Shop.username == "demo").first()
+            order = models.Order(
+                shop_id=demo.id,
+                order_number="ORD-TEST-STATUS-1",
+                customer_name="Private Customer",
+                customer_phone="012345678",
+                customer_email="private@example.com",
+                customer_address="Secret Street 123",
+                total=25.50,
+                currency="USD",
+                payment_status="paid",
+                order_status="processing",
+            )
+            db.add(order)
+            db.commit()
+        finally:
+            db.close()
+
+        res = self.client.get("/api/orders/public/status", params={"order_number": "ORD-TEST-STATUS-1"})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["order_number"], "ORD-TEST-STATUS-1")
+        self.assertEqual(body["order_status"], "processing")
+        self.assertEqual(body["payment_status"], "paid")
+        self.assertEqual(body["shop_username"], "demo")
+        self.assertNotIn("customer_phone", body)
+        self.assertNotIn("customer_email", body)
+        self.assertNotIn("customer_address", body)
 
 
 if __name__ == "__main__":
