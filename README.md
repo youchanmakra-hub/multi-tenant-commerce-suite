@@ -14,12 +14,19 @@ A full-stack multi-tenant e-commerce project built as part of my software engine
 
 This project explores how a complete SaaS e-commerce system works from end to end. Each merchant gets their own storefront URL (`/:username`), custom branding (logo, banner, slideshow, and theme colors), product and order management, an in-store POS screen, bilingual Khmer/English PDF invoices, local KHQR payments, and Telegram alerts, all running off one shared REST API.
 
-What I focused on learning and demonstrating here:
+What I focused on learning and building here:
 
 - Designing multi-tenant database models (`Shop`, `User`, `Category`, `Product`, `Order`, `Customer`, `ActivityLog`) where multiple stores share one backend safely.
 - Connecting different types of clients (web storefronts, admin/merchant dashboards, mobile app, and an in-Telegram WebApp) to a single FastAPI service.
 - Handling local KHQR payment flows with ABA Pay, verification endpoints, and webhook/polling updates.
-- Implementing practical backend safeguards like bcrypt password hashing, JWT role-based access (`admin`, `shop_owner`, `staff`, `reseller`), rate limiting with slowapi, login lockouts, and ZIP/Excel/JSON backups.
+- Implementing practical backend safeguards like bcrypt password hashing, JWT role-based access (`admin`, `shop_owner`, `staff`, `reseller`), rate limiting with slowapi, login lockouts, and ZIP/Excel/JSON backup & restore.
+
+### Customizations Added in This Repository
+
+- Public Storefront Directory API (`GET /api/shops/directory`) with search filtering and privacy-safe fields, plus `GET /api/platform/stats` for live platform counts.
+- Configurable OpenAPI/Swagger documentation via `ENABLE_DOCS=true` in `Backend_API/.env.example` and `config.py`.
+- Live Storefront Directory UI (`#directory`) with instant search and a rolling end-of-month promo countdown on the `Frontend_User` homepage.
+- Automated backend smoke/integration tests in `Backend_API/tests/test_platform_api.py` using an isolated temporary SQLite database.
 
 ---
 
@@ -154,10 +161,6 @@ flutter run
 
 ---
 
-## Credits & License
+## Attribution
 
-This portfolio repository is built on and adapted from [MiniShopCambodia-FullStackWeb](https://github.com/ThyMuoyhak/MiniShopCambodia-FullStackWeb), originally created by Thy Muoyhak (HakSimpleDev).
-
-- Original author: [Thy Muoyhak](https://github.com/ThyMuoyhak)
-- Purpose: Learning, technical experimentation, and personal portfolio showcase.
-- Usage note: Following the original repository's usage policy, this codebase is not intended for commercial deployment or reselling, and original author attribution is preserved.
+Based on [MiniShopCambodia-FullStackWeb](https://github.com/ThyMuoyhak/MiniShopCambodia-FullStackWeb) by Thy Muoyhak (HakSimpleDev), modified for personal learning and portfolio showcase.

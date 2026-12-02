@@ -1,17 +1,18 @@
 """Mini Shop Platform - FastAPI backend entrypoint."""
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from sqlalchemy.orm import Session
 
 import models
 from config import config
-from database import Base, SessionLocal, engine
+from database import Base, SessionLocal, engine, get_db
 from routers import (auth, backup, categories, customers, orders, payments,
                      plans, products, reports, settings, shops, telegram, uploads)
 from seed import seed_database
@@ -131,13 +132,13 @@ finally:
 # Rate limiting (60 requests / minute)
 limiter = Limiter(key_func=get_remote_address, default_limits=[f"{config.RATE_LIMIT_REQUESTS}/{config.RATE_LIMIT_PERIOD}"])
 
-# Initialize FastAPI with docs hidden - these endpoints will return 404
+# Toggle interactive OpenAPI/Swagger docs via ENABLE_DOCS env var (default enabled locally)
 app = FastAPI(
     title="Mini Shop Platform API",
-    version="1.0.0",
-    docs_url=None,      # /docs will return 404 Not Found
-    redoc_url=None,     # /redoc will return 404 Not Found
-    openapi_url=None    # /openapi.json will return 404 Not Found
+    version="1.1.0",
+    docs_url="/docs" if config.ENABLE_DOCS else None,
+    redoc_url="/redoc" if config.ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if config.ENABLE_DOCS else None,
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -185,6 +186,29 @@ def root():
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/platform/stats")
+def platform_stats(db: Session = Depends(get_db)):
+    """Public platform summary metrics for storefront directory and portfolio showcase."""
+    active_shops = [
+        s for s in db.query(models.Shop).filter(models.Shop.status == "active").all()
+        if not s.is_expired()
+    ]
+    active_shop_ids = [s.id for s in active_shops]
+    if active_shop_ids:
+        products = db.query(models.Product).filter(models.Product.shop_id.in_(active_shop_ids)).count()
+        categories = db.query(models.Category).filter(models.Category.shop_id.in_(active_shop_ids)).count()
+    else:
+        products = 0
+        categories = 0
+    orders = db.query(models.Order).count()
+    return {
+        "active_shops": len(active_shops),
+        "products": products,
+        "categories": categories,
+        "orders": orders,
+    }
 
 
 # Routers

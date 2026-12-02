@@ -55,6 +55,7 @@ class Config:
     DEFAULT_ADMIN_EMAIL = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@example.com")
 
     BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
+    ENABLE_DOCS = os.getenv("ENABLE_DOCS", "true").lower() == "true"
 
 
 config = Config()

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FiArchive, FiArrowRight, FiCheck, FiCreditCard, FiFileText, FiLayers,
-  FiMail, FiMessageCircle, FiSend, FiShoppingBag, FiSliders, FiSmartphone,
-  FiTruck, FiUsers,
+  FiArchive, FiArrowRight, FiCheck, FiCreditCard, FiExternalLink, FiFileText, FiLayers,
+  FiMail, FiMessageCircle, FiSearch, FiSend, FiShoppingBag, FiSliders, FiSmartphone,
+  FiTruck,
 } from 'react-icons/fi';
+import { fullUrl, getPlatformStats, getShopDirectory } from '../api';
 import { useLanguage } from '../i18n';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ThemeToggle from '../components/ThemeToggle';
@@ -47,9 +48,12 @@ function BrandMark({ size = 'w-10 h-10', light = false }) {
   );
 }
 
-// Live countdown for the "FREE 1 MONTH" Starter offer (ends 07/09/2026).
+// Rolling countdown to the end of the current month so demo promo never expires to zero.
 function OfferCountdown() {
-  const [end] = useState(new Date(2026, 8, 7, 23, 59, 59).getTime());
+  const [end] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59).getTime();
+  });
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     const tick = () => setSecs(Math.max(0, Math.floor((end - Date.now()) / 1000)));
@@ -67,6 +71,41 @@ function OfferCountdown() {
 
 export default function HomePage() {
   const { t, lang } = useLanguage();
+  const [directoryShops, setDirectoryShops] = useState([]);
+  const [directoryQuery, setDirectoryQuery] = useState('');
+  const [directoryLoaded, setDirectoryLoaded] = useState(false);
+  const [directoryOffline, setDirectoryOffline] = useState(false);
+  const [liveStats, setLiveStats] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getPlatformStats()
+      .then((data) => { if (active) setLiveStats(data); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      getShopDirectory({ q: directoryQuery, limit: 6 })
+        .then((data) => {
+          if (!active) return;
+          setDirectoryShops(data?.items || []);
+          setDirectoryOffline(false);
+          setDirectoryLoaded(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          setDirectoryOffline(true);
+          setDirectoryLoaded(true);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [directoryQuery]);
 
   const features = [
     { icon: <FiLayers className="w-6 h-6" />, title: t('featureMultiShop'), desc: t('featureMultiShopDesc'), color: 'bg-[#011F46] text-white' },
@@ -117,6 +156,7 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2"><BrandMark /></Link>
           <nav className="hidden md:flex items-center gap-7 text-sm font-semibold text-gray-600">
+            <a href="#directory" className="hover:text-[#FB6E08] transition">Storefronts</a>
             <a href="#about" className="hover:text-[#FB6E08] transition">{t('about')}</a>
             <a href="#features" className="hover:text-[#FB6E08] transition">{t('featuresLabel')}</a>
             <a href="#pricing" className="hover:text-[#FB6E08] transition">{t('pricingLabel')}</a>
@@ -184,6 +224,86 @@ export default function HomePage() {
                 <p className="mt-1 text-sm text-blue-100">{s.label}</p>
               </div>
             ))}
+          </div>
+          {liveStats && (
+            <div className="pb-6 text-center text-xs text-blue-200">
+              Live API snapshot: {liveStats.active_shops} active storefronts · {liveStats.products} listed products · {liveStats.orders} total orders
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ===== Live Storefronts Directory ===== */}
+      <section id="directory" className="py-16 border-b border-gray-100" style={{ backgroundColor: '#F6F8FB' }}>
+        <div className="max-w-7xl mx-auto px-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div>
+              <span className="text-sm font-bold uppercase tracking-widest" style={{ color: ORANGE }}>Storefront Directory</span>
+              <h2 className="mt-2 text-2xl md:text-3xl font-extrabold text-[#011F46]">Explore Active Shops</h2>
+              <p className="mt-1 text-sm text-gray-500">Search and jump straight into any live multi-tenant storefront.</p>
+            </div>
+            <div className="relative w-full md:w-80">
+              <FiSearch className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={directoryQuery}
+                onChange={(e) => setDirectoryQuery(e.target.value)}
+                placeholder="Search shops by name or @handle..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#FB6E08]/40 focus:border-[#FB6E08]"
+              />
+            </div>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {directoryShops.map((shop) => (
+              <Link
+                key={shop.id}
+                to={`/${shop.username}`}
+                className="group bg-white rounded-2xl p-5 border border-gray-100 hover:border-[#FB6E08]/50 hover:shadow-lg transition flex flex-col justify-between"
+              >
+                <div className="flex items-start gap-3.5">
+                  {shop.logo ? (
+                    <img
+                      src={fullUrl(shop.logo)}
+                      alt={shop.shop_name}
+                      className="w-12 h-12 rounded-xl object-cover border border-gray-100 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-[#011F46] text-white font-bold flex items-center justify-center shrink-0">
+                      {(shop.shop_name || shop.username || 'S')[0].toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-[#011F46] group-hover:text-[#FB6E08] transition truncate">{shop.shop_name}</h3>
+                    <p className="text-xs text-gray-400">@{shop.username} · {shop.currency}</p>
+                    {shop.bio && <p className="mt-1.5 text-sm text-gray-600 line-clamp-2">{shop.bio}</p>}
+                  </div>
+                </div>
+                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                  <span>{shop.product_count} products · {shop.category_count} categories</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#FB6E08]">
+                    Visit store <FiExternalLink className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+
+            {directoryLoaded && directoryShops.length === 0 && (
+              <div className="col-span-full bg-white rounded-2xl p-8 border border-dashed border-gray-200 text-center">
+                <p className="text-sm text-gray-600">
+                  {directoryOffline
+                    ? 'Start Backend_API on port 8000 to load live storefronts, or preview the demo shop route.'
+                    : 'No storefronts matched your search.'}
+                </p>
+                <Link
+                  to="/demo"
+                  className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white"
+                  style={{ backgroundColor: NAVY }}
+                >
+                  Open /demo storefront <FiArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -291,7 +411,7 @@ export default function HomePage() {
           </div>
           <div className="mt-8 max-w-xl mx-auto rounded-xl px-4 py-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-bold bg-white/10 border border-white/15 text-orange-100">
             <span>🔥 {t('free7Days')} · {t('free7DaysDesc')}</span>
-            <span className="text-orange-300">{t('offerEndsIn')}: <OfferCountdown /> · {t('offerEndsDate')}</span>
+            <span className="text-orange-300">{t('offerEndsIn')}: <OfferCountdown /></span>
           </div>
           <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
             {[

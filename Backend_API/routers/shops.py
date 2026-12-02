@@ -1,7 +1,7 @@
 """Shop endpoints (public lookup, admin management, owner settings)."""
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 import models
@@ -14,6 +14,44 @@ from services import qr_service
 from services.telegram_service import get_bot_username
 
 router = APIRouter(prefix="/api/shops", tags=["shops"])
+
+
+@router.get("/directory")
+def get_public_shop_directory(
+    q: str = Query("", max_length=80),
+    limit: int = Query(12, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    """Public: searchable directory of active, non-expired storefronts."""
+    term = q.strip().lower()
+    shops = db.query(models.Shop).filter(models.Shop.status == "active").order_by(models.Shop.id).all()
+    results = []
+    for s in shops:
+        if s.is_expired():
+            continue
+        if term:
+            haystack = " ".join([
+                s.shop_name or "",
+                s.username or "",
+                s.bio or "",
+            ]).lower()
+            if term not in haystack:
+                continue
+        results.append({
+            "id": s.id,
+            "username": s.username,
+            "shop_name": s.shop_name or s.username,
+            "logo": s.logo or "",
+            "banner": s.banner or "",
+            "bio": s.bio or "",
+            "currency": s.currency or "USD",
+            "theme": s.theme_dict(),
+            "product_count": db.query(models.Product).filter(models.Product.shop_id == s.id).count(),
+            "category_count": db.query(models.Category).filter(models.Category.shop_id == s.id).count(),
+        })
+        if len(results) >= limit:
+            break
+    return {"items": results, "count": len(results)}
 
 
 @router.get("/{username}")
